@@ -240,31 +240,96 @@ export function estimateTempo(notes, lo = 70, hi = 140) {
     err += Math.abs(bpm - best) * 0.002;
     if (err < refinedErr) { refinedErr = err; refined = bpm; }
   }
-  return Math.round(refined);
+  return fitGrid(notes, refined).bpm;
+}
+
+/**
+ * 出だしの時刻に一番よく合う拍の間隔と起点を最小二乗法で求める。
+ * 戻り値: { bpm (小数), origin (秒) }
+ */
+export function fitGrid(notes, bpm, origin = notes[0]?.start ?? 0) {
+  let step = 60 / bpm / 2; // 8分音符
+  for (let iter = 0; iter < 3; iter++) {
+    const ks = notes.map((n) => Math.round((n.start - origin) / step));
+    const ts = notes.map((n) => n.start);
+    const m = ks.length;
+    const mk = ks.reduce((a, b) => a + b, 0) / m;
+    const mt = ts.reduce((a, b) => a + b, 0) / m;
+    let num = 0, den = 0;
+    for (let i = 0; i < m; i++) {
+      num += (ks[i] - mk) * (ts[i] - mt);
+      den += (ks[i] - mk) ** 2;
+    }
+    if (den <= 0) break;
+    const newStep = num / den;
+    if (!(newStep > step * 0.85 && newStep < step * 1.15)) break;
+    step = newStep;
+    origin = mt - step * mk;
+  }
+  return { bpm: Math.round((60 / (step * 2)) * 10) / 10, origin };
+}
+
+/** テンポは固定のまま、出だしが 8分音符のグリッドに一番そろうよう起点を少しずらす */
+export function alignOrigin(notes, bpm, origin) {
+  const step = 60 / bpm / 2;
+  const r = notes.map((n) => {
+    const x = (n.start - origin) / step;
+    return x - Math.round(x);
+  }).sort((a, b) => a - b);
+  if (!r.length) return origin;
+  return origin + r[Math.floor(r.length / 2)] * step;
 }
 
 /**
  * 音符を拍のグリッドにそろえる。
- * 時間の単位を「拍」に変換して返す: [{ beat, len, midi }]
+ * 時間の単位を「拍」に変換して返す: [{ beat, len, midi, src }]
  * grid: 1拍を何分割するか（2 = 8分音符, 4 = 16分音符）
+ * opts.origin: 拍0 の時刻（秒）。省略時は最初の音の出だし
+ * opts.follow: true なら歌のテンポの揺れについていく（メトロノームなしの録音向け）
  */
-export function quantizeNotes(notes, bpm, grid = 4) {
+export function quantizeNotes(notes, bpm, grid = 4, opts = {}) {
   if (!notes.length) return { qnotes: [], origin: 0 };
-  const spb = 60 / bpm;
-  const origin = notes[0].start;
+  let spb = 60 / bpm;
+  const baseSpb = spb;
+  let origin = opts.origin ?? notes[0].start;
   const step = 1 / grid;
-  const q = notes.map((n) => {
-    let beat = Math.round(((n.start - origin) / spb) / step) * step;
-    let endBeat = Math.round(((n.end - origin) / spb) / step) * step;
-    if (endBeat <= beat) endBeat = beat + step;
-    return { beat, len: endBeat - beat, midi: n.midi, src: n.src };
-  });
+  const snap = (x) => Math.round(x / step) * step;
+
+  // 起点より前に歌い出した音（弱起）があれば、小節単位で起点を前にずらす
+  const first = (notes[0].start - origin) / spb;
+  if (first < -step / 2) origin -= Math.ceil(-first / 4) * 4 * spb;
+
+  const q = [];
+  let prevT = origin, prevBeat = 0;
+  for (const n of notes) {
+    let beat;
+    if (opts.follow && q.length) {
+      // 直前の音からの間隔を、今のテンポで拍に直す
+      const d = Math.max(step, snap((n.start - prevT) / spb));
+      beat = prevBeat + d;
+      const local = (n.start - prevT) / d;
+      // テンポの揺れに少しずつ合わせる（極端な値は無視）
+      if (d >= 0.5 && local > spb * 0.8 && local < spb * 1.25) {
+        spb = spb * 0.75 + local * 0.25;
+        spb = Math.min(baseSpb * 1.3, Math.max(baseSpb * 0.77, spb));
+      }
+    } else {
+      beat = snap((n.start - origin) / spb);
+    }
+    let len = snap((n.end - n.start) / spb);
+    if (len < step) len = step;
+    q.push({ beat, len, midi: n.midi, src: n.src });
+    prevT = n.start;
+    prevBeat = beat;
+  }
   // 重なりや同じ位置の音を整理
   const out = [];
   for (const n of q) {
     const p = out[out.length - 1];
     if (p && n.beat <= p.beat) continue;
     if (p && p.beat + p.len > n.beat) p.len = n.beat - p.beat;
+    // 次の音までのすき間が短ければ、前の音を伸ばしてレガートにする
+    if (p && n.beat - (p.beat + p.len) <= step + 1e-9) p.len = n.beat - p.beat;
     out.push(n);
   }
   return { qnotes: out, origin };

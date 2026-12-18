@@ -64,3 +64,13 @@ select { font: inherit; background: #19162f; color: var(--text); border: 1px sol
 footer { text-align: center; color: var(--muted); font-size: 12px; padding: 0 16px 24px; }
 .linkbtn { background: none; border: 0; padding: 0 0 10px; font-size: 13px; }
 .export-row button { flex: 1; }
+.metro { margin: 4px 0 12px; font-size: 14px; }
+.switch { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.switch input { width: 20px; height: 20px; accent-color: var(--accent); }
+.metro-ctl { display: inline-flex; align-items: center; gap: 8px; margin-left: 10px; }
+.metro-ctl button, .tempo-fix button {
+  background: var(--line); border: 0; border-radius: 8px; min-width: 40px; height: 36px; padding: 0 10px; color: var(--text);
+}
+.tempo-fix { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.tempo-fix span { flex-basis: 100%; }
+.hint { color: var(--muted); font-size: 12px; margin: 8px 0 0; }

@@ -1,4 +1,4 @@
-import { detectPitchTrack, segmentNotes, estimateTempo, quantizeNotes } from './pitch.js';
+import { detectPitchTrack, segmentNotes, estimateTempo, quantizeNotes, alignOrigin } from './pitch.js';
 import { detectKey, chooseChords, generateAccompaniment, NOTE_NAMES } from './harmony.js';
 import { Player } from './synth.js';
 import { Recorder } from './recorder.js';
@@ -11,7 +11,12 @@ const recorder = new Recorder();
 const state = {
   audio: null,       // { data, sampleRate }
   notes: [],         // 検出した音符（秒単位）。手で直した内容もここに入る
-  bpm: 100,
+  bpm: 100,          // 再生テンポ
+  analysisBpm: 100,  // 音符を拍に直すときのテンポ
+  fixedOrigin: null, // メトロノーム録音のときの拍0（秒）
+  follow: true,      // 歌のテンポの揺れについていくか
+  metroOn: false,
+  metroBpm: 90,
   style: 'pop',
   chordsPerBar: 1,
   melodyMode: 'synth',
@@ -41,6 +46,8 @@ $('recBtn').addEventListener('click', async () => {
   try {
     const ctx = player.ensure();
     await recorder.start(ctx);
+    recStartCtx = ctx.currentTime;
+    if (state.metroOn) startMetronome(ctx);
   } catch (e) {
     console.error(e);
     $('recStatus').textContent = 'マイクを使う許可が必要です。ブラウザの設定でマイクを許可してください。';
@@ -50,19 +57,71 @@ $('recBtn').addEventListener('click', async () => {
   $('recBtn').setAttribute('aria-label', '録音停止');
   recTimer = setInterval(() => {
     const t = recorder.elapsed();
-    $('recStatus').textContent = `録音中… ${t.toFixed(1)} 秒（もう一度押すと止まります）`;
+    const left = metro ? Math.ceil((metro.singAt - player.ctx.currentTime) / (60 / state.metroBpm)) : 0;
+    $('recStatus').textContent = left > 0
+      ? `カウント中… ${left}`
+      : `録音中… ${t.toFixed(1)} 秒（もう一度押すと止まります）`;
     $('meterBar').style.width = Math.min(100, recorder.level * 400) + '%';
     if (t >= MAX_SEC) stopRecording();
   }, 80);
 });
 
+// ---------- メトロノーム ----------
+let recStartCtx = 0;
+let metro = null;
+
+function click(ctx, t, accent) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.frequency.value = accent ? 2400 : 1800; // 声の音域より高くして、解析に混ざらないようにする
+  g.gain.setValueAtTime(accent ? 0.5 : 0.3, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + 0.04);
+}
+
+function startMetronome(ctx) {
+  const spb = 60 / state.metroBpm;
+  const t0 = ctx.currentTime + 0.2;
+  metro = { t0, singAt: t0 + 4 * spb, next: t0, n: 0 };
+  metro.timer = setInterval(() => {
+    while (metro && metro.next < ctx.currentTime + 0.15) {
+      click(ctx, metro.next, metro.n % 4 === 0);
+      metro.n++;
+      metro.next = metro.t0 + metro.n * spb;
+    }
+  }, 25);
+}
+
+function stopMetronome() {
+  if (!metro) return null;
+  clearInterval(metro.timer);
+  const info = { bpm: state.metroBpm, origin: metro.singAt - recStartCtx };
+  metro = null;
+  return info;
+}
+
+$('metroOn').addEventListener('change', (e) => {
+  state.metroOn = e.target.checked;
+  $('metroCtl').classList.toggle('hidden', !state.metroOn);
+  $('metroHint').classList.toggle('hidden', !state.metroOn);
+});
+const setMetroBpm = (v) => {
+  state.metroBpm = Math.max(50, Math.min(180, v));
+  $('metroBpm').textContent = state.metroBpm;
+};
+$('metroDown').addEventListener('click', () => setMetroBpm(state.metroBpm - 5));
+$('metroUp').addEventListener('click', () => setMetroBpm(state.metroBpm + 5));
+
 function stopRecording() {
   clearInterval(recTimer);
+  const metroInfo = stopMetronome();
   $('recBtn').classList.remove('on');
   $('recBtn').setAttribute('aria-label', '録音開始');
   $('meterBar').style.width = '0%';
   const audio = recorder.stop();
-  if (audio) analyze(audio);
+  if (audio) analyze(audio, metroInfo);
 }
 
 $('fileInput').addEventListener('change', async (e) => {
@@ -106,7 +165,7 @@ $('sampleBtn').addEventListener('click', async () => {
 });
 
 // ---------- 解析（ステップ1） ----------
-function analyze(audio) {
+function analyze(audio, metroInfo = null) {
   $('recStatus').textContent = '解析しています…';
   setTimeout(() => {
     const track = detectPitchTrack(audio.data, audio.sampleRate);
@@ -117,7 +176,18 @@ function analyze(audio) {
     }
     state.audio = audio;
     state.notes = notes;
-    state.bpm = estimateTempo(notes);
+    if (metroInfo) {
+      // メトロノームのテンポと拍の位置をそのまま使う（マイクの遅れ分だけ起点を合わせる）
+      state.analysisBpm = metroInfo.bpm;
+      const shifted = notes.filter((n) => n.start > metroInfo.origin - 0.3);
+      state.fixedOrigin = alignOrigin(shifted.length ? shifted : notes, metroInfo.bpm, metroInfo.origin);
+      state.follow = false;
+    } else {
+      state.analysisBpm = estimateTempo(notes);
+      state.fixedOrigin = null;
+      state.follow = true;
+    }
+    state.bpm = Math.round(state.analysisBpm);
     state.keyOverride = null;
     state.selected = -1;
     state.voiceBuffer = null;
@@ -132,7 +202,10 @@ function analyze(audio) {
 // ---------- 伴奏づくり（ステップ2） ----------
 function rebuild() {
   const active = state.notes.map((n, i) => ({ ...n, src: i })).filter((n) => !n.deleted);
-  const { qnotes, origin } = quantizeNotes(active, state.bpm, 4);
+  const { qnotes, origin } = quantizeNotes(active, state.analysisBpm, 4, {
+    origin: state.fixedOrigin ?? undefined,
+    follow: state.follow,
+  });
   state.qnotes = qnotes;
   state.origin = origin;
   state.key = state.keyOverride || detectKey(qnotes);
@@ -140,6 +213,8 @@ function rebuild() {
   state.accomp = generateAccompaniment(state.chords, state.style);
   renderKeySelect();
   $('bpmVal').textContent = state.bpm;
+  $('bpm').value = state.bpm;
+  $('voiceHint').classList.toggle('hidden', !(state.melodyMode === 'voice' && (state.follow || state.bpm !== Math.round(state.analysisBpm))));
   $('chordLine').textContent = 'コード: ' + state.chords.map((c) => c.name).join(' → ');
   drawRoll();
 }
@@ -194,6 +269,16 @@ $('bpm').addEventListener('input', (e) => {
   state.bpm = +e.target.value;
   $('bpmVal').textContent = state.bpm;
 });
+function scaleTempo(k) {
+  state.analysisBpm *= k;
+  if (state.fixedOrigin == null) state.analysisBpm = Math.round(state.analysisBpm * 10) / 10;
+  state.bpm = Math.max(30, Math.min(240, Math.round(state.bpm * k)));
+  rebuild();
+  restartIfPlaying();
+}
+$('halfBtn').addEventListener('click', () => scaleTempo(0.5));
+$('dblBtn').addEventListener('click', () => scaleTempo(2));
+
 $('bpm').addEventListener('change', () => {
   rebuild();
   restartIfPlaying();
@@ -208,7 +293,8 @@ function currentSong() {
     state.voiceBuffer = b;
   }
   return {
-    bpm: state.bpm,
+    // 自分の声を重ねるときは、録音した速さに合わせる
+    bpm: state.melodyMode === 'voice' ? state.analysisBpm : state.bpm,
     melody: state.qnotes,
     accomp: state.accomp,
     melodyMode: state.melodyMode,

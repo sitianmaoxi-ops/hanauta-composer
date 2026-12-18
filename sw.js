@@ -1,5 +1,5 @@
 // オフラインでも開けるように、アプリ本体をキャッシュする
-const CACHE = 'hanauta-v2';
+const CACHE = 'hanauta-v3';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
   'js/app.js', 'js/pitch.js', 'js/harmony.js', 'js/synth.js', 'js/recorder.js', 'js/export.js',

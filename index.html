@@ -28,6 +28,15 @@
       </button>
       <div id="recStatus" class="status">ボタンを押して、鼻歌を歌ってください（最長60秒）</div>
       <div class="meter"><div id="meterBar"></div></div>
+      <div class="metro">
+        <label class="switch"><input id="metroOn" type="checkbox"> メトロノームに合わせて歌う</label>
+        <span id="metroCtl" class="metro-ctl hidden">
+          <button id="metroDown" aria-label="テンポを下げる">−</button>
+          <b id="metroBpm">90</b> BPM
+          <button id="metroUp" aria-label="テンポを上げる">＋</button>
+        </span>
+        <p id="metroHint" class="hint hidden">4拍のカウントのあとに歌い始めてください。イヤホンを使うと正確になります。</p>
+      </div>
       <button id="sampleBtn" class="file linkbtn">サンプルの鼻歌で試す</button><br>
       <label class="file">
         または音声ファイルを選ぶ
@@ -62,9 +71,14 @@
             <button data-v="dance">ダンス</button>
           </div>
         </label>
-        <label><span>テンポ <b id="bpmVal">100</b> BPM</span>
-          <input id="bpm" type="range" min="60" max="180" step="1" value="100">
+        <label><span>再生テンポ <b id="bpmVal">100</b> BPM</span>
+          <input id="bpm" type="range" min="30" max="240" step="1" value="100">
         </label>
+        <div class="tempo-fix">
+          <span>リズムが倍・半分にずれているとき</span>
+          <button id="halfBtn">½ にする</button>
+          <button id="dblBtn">×2 にする</button>
+        </div>
         <label><span>キー</span>
           <select id="keySel"></select>
         </label>
@@ -82,6 +96,7 @@
           </div>
         </label>
       </div>
+      <p id="voiceHint" class="hint hidden">自分の声は録音したときの速さで再生されます。伴奏とぴったり合わせたいときは、メトロノームに合わせて録音してください。</p>
       <p id="chordLine" class="chords"></p>
       <div class="row export-row">
         <button id="wavBtn" class="ghost">WAVで保存</button>
