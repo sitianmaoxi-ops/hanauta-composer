@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f1b3a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="ハナウタ作曲">
+  <title>ハナウタ作曲</title>
+  <meta name="claude:search" content="鼻歌を録音するとメロディを音符にして、コードとピアノ・ベース・ドラムの伴奏を自動でつけるスマホ向けの作曲アプリです。ピアノロールで音の高さを直したり、スタイルやテンポ、キーを変えて再生できます。暗い紺色の画面にピンクの録音ボタン。ハミング作曲、自動伴奏アプリ。">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>ハナウタ作曲</h1>
+    <p class="sub">鼻歌を歌うと、伴奏つきの曲になります</p>
+  </header>
+
+  <main>
+    <!-- ステップ1: 録音 -->
+    <section id="recordCard" class="card">
+      <button id="recBtn" class="rec" aria-label="録音開始">
+        <span class="dot"></span>
+      </button>
+      <div id="recStatus" class="status">ボタンを押して、鼻歌を歌ってください（最長60秒）</div>
+      <div class="meter"><div id="meterBar"></div></div>
+      <button id="sampleBtn" class="file linkbtn">サンプルの鼻歌で試す</button><br>
+      <label class="file">
+        または音声ファイルを選ぶ
+        <input id="fileInput" type="file" accept="audio/*">
+      </label>
+    </section>
+
+    <!-- 結果 -->
+    <section id="resultCard" class="card hidden">
+      <div class="row play-row">
+        <button id="playBtn" class="primary">▶ 再生</button>
+        <button id="redoBtn" class="ghost">録り直す</button>
+      </div>
+
+      <div class="roll-wrap" id="rollWrap">
+        <canvas id="roll"></canvas>
+      </div>
+      <div id="editBar" class="edit-bar">
+        <span id="editHint">音符をタップすると高さを直せます</span>
+        <span id="editBtns" class="hidden">
+          <button data-act="up">▲ 半音上</button>
+          <button data-act="down">▼ 半音下</button>
+          <button data-act="del">削除</button>
+        </span>
+      </div>
+
+      <div class="settings">
+        <label><span>スタイル</span>
+          <div class="seg" id="styleSeg">
+            <button data-v="pop" class="on">ポップ</button>
+            <button data-v="ballad">バラード</button>
+            <button data-v="dance">ダンス</button>
+          </div>
+        </label>
+        <label><span>テンポ <b id="bpmVal">100</b> BPM</span>
+          <input id="bpm" type="range" min="60" max="180" step="1" value="100">
+        </label>
+        <label><span>キー</span>
+          <select id="keySel"></select>
+        </label>
+        <label><span>コードの変わる回数</span>
+          <div class="seg" id="cpbSeg">
+            <button data-v="1" class="on">1小節に1回</button>
+            <button data-v="2">1小節に2回</button>
+          </div>
+        </label>
+        <label><span>メロディの音</span>
+          <div class="seg" id="melSeg">
+            <button data-v="synth" class="on">楽器</button>
+            <button data-v="voice">自分の声</button>
+            <button data-v="off">なし</button>
+          </div>
+        </label>
+      </div>
+      <p id="chordLine" class="chords"></p>
+      <div class="row export-row">
+        <button id="wavBtn" class="ghost">WAVで保存</button>
+        <button id="midiBtn" class="ghost">MIDIで保存</button>
+      </div>
+      <p id="exportStatus" class="chords"></p>
+    </section>
+  </main>
+
+  <footer>音声はこの端末の中だけで処理され、どこにも送信されません。</footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

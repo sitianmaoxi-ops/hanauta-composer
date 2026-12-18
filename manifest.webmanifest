@@ -1,0 +1,17 @@
+{
+  "name": "ハナウタ作曲",
+  "short_name": "ハナウタ作曲",
+  "description": "鼻歌を歌うと、伴奏つきの曲になるアプリ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#15132a",
+  "theme_color": "#1f1b3a",
+  "lang": "ja",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
